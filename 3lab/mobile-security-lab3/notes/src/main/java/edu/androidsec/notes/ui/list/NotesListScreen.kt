@@ -16,12 +16,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -45,18 +47,21 @@ import edu.androidsec.notes.domain.Note
 import edu.androidsec.notes.ui.navigation.NoteRoute
 
 @Composable
-fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
+fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit, onNewSecret: () -> Unit) {
     val container = LocalContext.current.appContainer
     val viewModel: NotesListViewModel = viewModel { NotesListViewModel(container.notesRepository) }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     PendingDeletionNotice(container.notesRepository, snackbar)
 
     NotesListContent(
-        notes = notes,
+        notes = notes, error = error, onRetry = viewModel::retry,
         snackbar = snackbar,
         onOpen = onOpenNote,
         onSearch = onSearch,
+        onSettings = onSettings,
+        onNewSecret = onNewSecret,
         onAdd = { onOpenNote(NoteRoute.NEW_NOTE_ID) },
         onDelete = viewModel::delete,
     )
@@ -65,14 +70,18 @@ fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotesListContent(
-    notes: List<Note>, snackbar: SnackbarHostState,
+    notes: List<Note>, error: String?, onRetry: () -> Unit, snackbar: SnackbarHostState,
     onOpen: (Long) -> Unit, onSearch: () -> Unit, onAdd: () -> Unit, onDelete: (Long) -> Unit,
+    onSettings: () -> Unit, onNewSecret: () -> Unit,
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.list_title)) },
                 actions = {
+                    // ЛР4: замок создаёт секретную заметку с шаблоном; шестерёнка открывает настройки.
+                    IconButton(onClick = onNewSecret) { Icon(Icons.Filled.Lock, "Новая секретная заметка") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Настройки") }
                     IconButton(onClick = onSearch) {
                         Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search_title))
                     }
@@ -88,6 +97,12 @@ private fun NotesListContent(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
+                error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(error, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    OutlinedButton(onClick = onRetry) { Text("Повторить") }
+                }
                 notes.isEmpty() -> Text(
                     stringResource(R.string.list_empty), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.bodyLarge,
@@ -118,6 +133,7 @@ fun NoteRow(note: Note, onClick: () -> Unit, onDelete: (() -> Unit)? = null) {
             Column(Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (note.isSecret) Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.note_secret))
+                    // Репозиторий уже расшифровал заголовок; в списке показываем его и замок, но не тело.
                     Text(
                         note.title.ifBlank { stringResource(R.string.note_untitled) },
                         style = MaterialTheme.typography.titleMedium,

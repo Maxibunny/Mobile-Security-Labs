@@ -10,7 +10,7 @@ package edu.androidsec.notes.data
  * убедиться, что новые поля tags и is_secret добавляются
  * без потери заметок, созданных в предыдущей версии.
  *
- * Точные @Test-методы необходимо посмотреть в исходнике.
+ * ЛР4: тест проверяет совместимость старой миграции с новой версией 3.
  */
 
 import android.content.Context
@@ -23,7 +23,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Создаёт БД в формате v1, затем открывает v2 через зарегистрированную Migration. */
+/** Создаёт БД v1, затем открывает v3 по цепочке MIGRATION_1_2 и MIGRATION_2_3. */
 @RunWith(AndroidJUnit4::class)
 class NotesMigrationTest {
     @Test fun migrationKeepsExistingNotesAndSetsNewDefaults() = runBlocking {
@@ -40,7 +40,7 @@ class NotesMigrationTest {
         old.close()
 
         val upgraded = Room.databaseBuilder(context, NotesDatabase::class.java, dbName)
-            .addMigrations(NotesDatabase.MIGRATION_1_2).build()
+            .addMigrations(NotesDatabase.MIGRATION_1_2, NotesDatabase.MIGRATION_2_3).build()
         try {
             val saved = requireNotNull(upgraded.noteDao().getById(42))
             assertEquals("Старая", saved.title)

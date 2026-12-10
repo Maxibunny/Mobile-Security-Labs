@@ -49,6 +49,7 @@ fun SearchScreen(onBack: () -> Unit, onOpenNote: (Long) -> Unit) {
     val query by vm.query.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
     val found by vm.results.collectAsStateWithLifecycle()
+    val error by vm.error.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     PendingDeletionNotice(repo, snackbar)
@@ -87,7 +88,8 @@ fun SearchScreen(onBack: () -> Unit, onOpenNote: (Long) -> Unit) {
                     }
                 }
             }
-            if (found.isEmpty()) Text(stringResource(R.string.search_empty))
+            if (error != null) Text(error.orEmpty())
+            else if (found.isEmpty()) Text(stringResource(R.string.search_empty))
             else LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(found, key = { it.id }) { note -> NoteRow(note, { onOpenNote(note.id) }) }
             }

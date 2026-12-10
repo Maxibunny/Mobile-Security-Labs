@@ -14,6 +14,7 @@ import edu.androidsec.notes.R
 import edu.androidsec.notes.deeplink.NoteDeepLink
 import edu.androidsec.notes.domain.Note
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -45,7 +46,13 @@ class ReminderScheduler(
             jobs[noteId] = scope.launch {
                 delay(delayMillis)
                 // Берём актуальные поля прямо перед отправкой: отметка секретности могла измениться.
-                val current = readNote(noteId) ?: return@launch
+                val current = try { readNote(noteId) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    // Не показываем устаревший открытый заголовок при ошибке чтения/расшифрования.
+                    Log.e(TAG, "Cannot read note for reminder", e)
+                    null
+                } ?: return@launch
                 val notificationText = if (current.isSecret || isSecret)
                     context.getString(R.string.reminder_secret)
                 else current.title.ifBlank { context.getString(R.string.note_untitled) }

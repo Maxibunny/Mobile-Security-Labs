@@ -13,11 +13,19 @@ import edu.androidsec.notes.R
 import edu.androidsec.notes.data.DeleteTicket
 import edu.androidsec.notes.data.NotesRepository
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.delay
 
 /** Отмена доступна и на списке, и на поиске. Несколько быстрых удалений отменяются вместе. */
 @Composable
 fun PendingDeletionNotice(repository: NotesRepository, snackbar: SnackbarHostState) {
-    val pendingFlow = remember(repository) { repository.observePending() }
+    val pendingFlow = remember(repository) { repository.observePending().retryWhen { cause, _ ->
+        if (cause is CancellationException || cause !is Exception) return@retryWhen false
+        emit(emptyList<DeleteTicket>())
+        delay(5000L)
+        true
+    } }
     val pending by pendingFlow.collectAsStateWithLifecycle(initialValue = emptyList<DeleteTicket>())
     val deletedOne = stringResource(R.string.note_deleted)
     val deletedMany = stringResource(R.string.notes_deleted_many, pending.size)
@@ -37,7 +45,9 @@ fun PendingDeletionNotice(repository: NotesRepository, snackbar: SnackbarHostSta
             }
             if (result == SnackbarResult.ActionPerformed) {
                 // Каждую запись возвращает SQL UPDATE с проверкой своего deadline.
-                active.forEach { repository.undoDelete(it) }
+                try { active.forEach { repository.undoDelete(it) } }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { snackbar.showSnackbar("Не удалось отменить удаление") }
             }
         }
     }

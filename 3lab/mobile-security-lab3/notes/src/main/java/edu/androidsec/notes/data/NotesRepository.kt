@@ -1,19 +1,24 @@
 package edu.androidsec.notes.data
 
+import android.util.Log
 import edu.androidsec.notes.data.db.NoteDao
 import edu.androidsec.notes.data.db.toDomain
 import edu.androidsec.notes.data.db.toEntity
 import edu.androidsec.notes.domain.Note
 import edu.androidsec.notes.domain.NoteValidator
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 
 /** Варианты сортировки фиксированы; пользователь никогда не вводит SQL. */
 enum class NoteSort { TITLE, NEWEST, OLDEST }
@@ -30,7 +35,7 @@ interface NotesRepository {
     suspend fun undoDelete(ticket: DeleteTicket): Boolean
 }
 
-/** Единственная точка записи в БД: серверная валидация + отложенное удаление. */
+/** Слой между UI и Room: повторная валидация, шифрование через преобразования модели, отложенное удаление. */
 class RoomNotesRepository(
     private val dao: NoteDao,
     scope: CoroutineScope,
@@ -41,18 +46,29 @@ class RoomNotesRepository(
     init {
         // Flow подхватывает tombstone после перезапуска процесса: удаление не теряется и не бывает «наполовину».
         scope.launch {
-            dao.observePending().collectLatest { entries ->
+            dao.observePending().retryWhen { cause, _ ->
+                // Ошибка открытия БД (например, миграция не завершилась): данные не удаляем.
+                if (cause is CancellationException || cause !is Exception) return@retryWhen false
+                Log.e("NotesRepository", "Cannot observe pending deletions", cause)
+                delay(5000L)
+                true
+            }.collectLatest { entries ->
                 coroutineScope {
                     entries.forEach { entry ->
                         launch {
                             delay((entry.pendingDeleteAt - System.currentTimeMillis()).coerceAtLeast(0))
                             // После DB-DELETE доводим очистку до конца, даже если Flow уже переиздал список.
                             withContext(NonCancellable) {
-                                if (dao.finalizeDeletion(entry.id, entry.pendingDeleteAt) == 1) {
-                                    val unusedPath = entry.photoPath?.takeIf {
-                                        dao.countPhotoReferences(it) == 0
+                                try {
+                                    if (dao.finalizeDeletion(entry.id, entry.pendingDeleteAt) == 1) {
+                                        val unusedPath = entry.photoPath?.takeIf {
+                                            dao.countPhotoReferences(it) == 0
+                                        }
+                                        runCatching { onFinalized(entry.id, unusedPath) }
                                     }
-                                    runCatching { onFinalized(entry.id, unusedPath) }
+                                } catch (e: CancellationException) { throw e }
+                                catch (e: Exception) {
+                                    Log.e("NotesRepository", "Cannot finalize deletion", e)
                                 }
                             }
                         }
@@ -62,7 +78,8 @@ class RoomNotesRepository(
         }
     }
 
-    override fun observeAll() = dao.observeAll().map { rows -> rows.map { it.toDomain() } }
+    // ЛР4: DAO возвращает хранимые строки, toDomain расшифровывает секретные поля на IO-потоке.
+    override fun observeAll() = dao.observeAll().map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.IO)
 
     override fun observePending(): Flow<List<DeleteTicket>> = dao.observePending().map { rows ->
         rows.map { DeleteTicket(it.id, it.pendingDeleteAt) }
@@ -78,7 +95,8 @@ class RoomNotesRepository(
         return records.map { rows -> rows.map { it.toDomain() } }
     }
 
-    override suspend fun get(id: Long) = dao.getById(id)?.toDomain()
+    // Чтение одной записи для редактора: преобразование и криптография выполняются вне UI-потока.
+    override suspend fun get(id: Long) = withContext(Dispatchers.IO) { dao.getById(id)?.toDomain() }
 
     override suspend fun save(note: Note): Long {
         // Даже если UI обойдён, недопустимые данные не попадут в Room.
@@ -86,11 +104,15 @@ class RoomNotesRepository(
         require(error == null) { error ?: "Некорректная заметка" }
         require(note.pendingDeleteAt == 0L) { "Нельзя изменять удаляемую заметку" }
         val stamped = note.copy(updatedAt = System.currentTimeMillis(), tags = note.tags.trimEnd())
-        if (note.isNew) return dao.insert(stamped.toEntity())
+        // toEntity выбирает открытое или зашифрованное представление по текущему isSecret.
+        val stored = withContext(Dispatchers.IO) { stamped.toEntity() }
+        if (note.isNew) return dao.insert(stored)
         // UPDATE не воскрешает tombstone; прежнее фото удаляем только если никто на него не ссылается.
         val previousPhoto = dao.getById(note.id)?.photoPath
-        require(dao.updateActive(note.id, stamped.title, stamped.body, stamped.photoPath,
-            stamped.updatedAt, stamped.tags, stamped.isSecret) == 1) { "Заметка не найдена" }
+        // При снятии секретности новые BLOB равны NULL, при включении открытые поля пусты.
+        require(dao.updateActive(note.id, stored.title, stored.body, stored.photoPath,
+            stored.updatedAt, stored.tags, stored.isSecret, stored.titleCipher, stored.titleIv,
+            stored.bodyCipher, stored.bodyIv, stored.tagsCipher, stored.tagsIv) == 1) { "Заметка не найдена" }
         if (previousPhoto != null && previousPhoto != stamped.photoPath &&
             dao.countPhotoReferences(previousPhoto) == 0) {
             runCatching { onOrphanedPhoto(previousPhoto) }

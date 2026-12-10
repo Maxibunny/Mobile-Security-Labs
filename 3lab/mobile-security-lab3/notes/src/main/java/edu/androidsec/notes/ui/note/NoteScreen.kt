@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -67,7 +66,7 @@ import edu.androidsec.notes.reminder.rememberNotificationPermission
 import edu.androidsec.notes.share.ShareNote
 
 @Composable
-fun NoteScreen(noteId: Long, onBack: () -> Unit) {
+fun NoteScreen(noteId: Long, onBack: () -> Unit, newSecret: Boolean = false) {
     val context = LocalContext.current
     val container = context.appContainer
     // После первого сохранения нового документа запоминаем реальный id в SavedState.
@@ -75,14 +74,15 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     var savedId by rememberSaveable(noteId) { mutableStateOf(0L) }
     val actualId = if (noteId == 0L && savedId > 0L) savedId else noteId
     val vm: NoteViewModel = viewModel(key = "note-$actualId") {
-        NoteViewModel(actualId, container.notesRepository, container.photoStore, container.reminderScheduler)
+        // ЛР4: передаём режим создания и хранилище шаблона в ViewModel.
+        NoteViewModel(actualId, container.notesRepository, container.photoStore, container.reminderScheduler,
+            newSecret, container.secretTemplateStore)
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
-    // TextFieldState + метка инициализации переживают поворот и восстановление процесса.
-    val titleState = rememberTextFieldState()
-    val bodyState = rememberTextFieldState()
-    val tagsState = rememberTextFieldState()
-    var initialized by rememberSaveable(noteId) { mutableStateOf(false) }
+    // TextFieldState в ViewModel переживает поворот, но не сохраняет открытый текст на диск.
+    val titleState = vm.titleDraft
+    val bodyState = vm.bodyDraft
+    val tagsState = vm.tagsDraft
     // Несохранённый переключатель тоже восстанавливается после уничтожения процесса.
     var draftSecret by rememberSaveable(noteId) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(state.isLoading, state.notFound, draftSecret) {
@@ -96,12 +96,13 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
     var tagsRejected by remember(noteId) { mutableStateOf<String?>(null) }
 
     // Загружаем поля ровно раз. Программное edit не заменяет пользовательскую InputTransformation.
-    LaunchedEffect(state.isLoading, state.notFound) {
-        if (!state.isLoading && !state.notFound && !initialized) {
+    // При новой ViewModel заполняем поля из Room или шаблона; не затираем уже введённый черновик.
+    LaunchedEffect(vm, state.isLoading, state.notFound) {
+        if (!state.isLoading && !state.notFound && state.loadError == null && !vm.draftInitialized) {
             titleState.edit { replace(0, length, state.title) }
             bodyState.edit { replace(0, length, state.body) }
             tagsState.edit { replace(0, length, state.tags) }
-            initialized = true
+            vm.draftInitialized = true
         }
     }
 
@@ -138,7 +139,7 @@ fun NoteScreen(noteId: Long, onBack: () -> Unit) {
             when (event) {
                 is NoteEvent.Message -> Toast.makeText(context, event.resId, Toast.LENGTH_SHORT).show()
                 is NoteEvent.Saved -> {
-                    // Смена key загрузит сохранённую строку, а rememberTextFieldState удержит ввод.
+                    // Смена key загрузит сохранённую строку из базы.
                     if (noteId == 0L) savedId = event.id
                     Toast.makeText(context, R.string.note_saved, Toast.LENGTH_SHORT).show()
                 }
@@ -189,7 +190,7 @@ private fun NoteContent(
             navigationIcon = { IconButton(onClick = onBack, enabled = !state.isSaving) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.note_back))
             } },
-            actions = { IconButton(onClick = onDelete, enabled = !state.isLoading && !state.notFound && !state.isSaving) {
+            actions = { IconButton(onClick = onDelete, enabled = !state.isLoading && !state.notFound && state.loadError == null && !state.isSaving) {
                 Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.note_delete))
             } },
         )
@@ -197,6 +198,11 @@ private fun NoteContent(
         Box(Modifier.fillMaxSize().padding(insets)) {
             when {
                 state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                state.loadError != null -> Column(Modifier.align(Alignment.Center).padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(state.loadError, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = onBack) { Text(stringResource(R.string.note_back)) }
+                }
                 state.notFound -> Column(Modifier.align(Alignment.Center).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.note_not_found), style = MaterialTheme.typography.titleLarge)
