@@ -22,6 +22,13 @@ class AppContainer(context: Context) {
     // SupervisorJob: сбой одного напоминания не отменяет все остальные задания процесса.
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    // ЛР4: общий экземпляр хранилища шаблона для настроек и редактора, с applicationContext.
+    val secretTemplateStore by lazy { edu.androidsec.notes.data.settings.SecretTemplateStore(appContext) }
+
+    // Изолированный каталог и его зашифрованные настройки для дополнительной таблицы критериев.
+    val productSettingsStore by lazy { edu.androidsec.notes.products.ProductSettingsStore(appContext) }
+    val productRepository by lazy { edu.androidsec.notes.products.ProductRepository(appContext, productSettingsStore) }
+
     val database: NotesDatabase by lazy { NotesDatabase.create(appContext) }
 
     // ViewModel знает интерфейс репозитория, а реализация знает DAO.

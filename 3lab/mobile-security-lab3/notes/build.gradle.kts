@@ -25,8 +25,9 @@ android {
         applicationId = "edu.androidsec.notes"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        // ЛР4: номер APK увеличен, applicationId и подпись сохраняются для установки поверх ЛР3.
+        versionCode = 2
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -61,6 +62,10 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.compose.material.icons.extended)
 
+    // ЛР4: Preferences DataStore для шаблона; сами значения шифрует FieldCrypto.
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
+    // Дополнительный критерий: отдельные настройки каталога товаров.
+    implementation("androidx.security:security-crypto:1.1.0")
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
 

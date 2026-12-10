@@ -1,0 +1,11 @@
+<full-backup-content>
+    <!-- ЛР4: исключаем общую БД вместе с журналами, а также DataStore и фото. -->
+    <exclude domain="database" path="notes.db" />
+    <exclude domain="database" path="notes.db-wal" />
+    <exclude domain="database" path="notes.db-shm" />
+    <exclude domain="database" path="notes.db-journal" />
+    <exclude domain="file" path="datastore/" />
+    <exclude domain="file" path="photos/" />
+    <exclude domain="sharedpref" path="product_settings.xml" />
+    <exclude domain="sharedpref" path="products_catalog.xml" />
+</full-backup-content>

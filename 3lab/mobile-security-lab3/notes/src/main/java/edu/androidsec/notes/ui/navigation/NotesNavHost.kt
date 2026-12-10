@@ -55,6 +55,9 @@ fun NotesNavHost(
             NotesListScreen(
                 onOpenNote = { id -> navController.navigate(NoteRoute(id)) },
                 onSearch = { navController.navigate(SearchRoute) },
+                // ЛР4: настройки и создание секретной заметки — разные переходы из списка.
+                onSettings = { navController.navigate(SettingsRoute) },
+                onNewSecret = { navController.navigate(NoteRoute(0L, true)) },
             )
         }
         composable<SearchRoute> {
@@ -63,10 +66,19 @@ fun NotesNavHost(
                 onOpenNote = { id -> navController.navigate(NoteRoute(id)) },
             )
         }
+        // Передаём флаг newSecret в редактор; существующие записи определяются по id.
+        composable<SettingsRoute> {
+            edu.androidsec.notes.ui.settings.SettingsScreen(onBack = { navController.popBackStack() },
+                onProducts = { navController.navigate(ProductsRoute) })
+        }
+        composable<ProductsRoute> {
+            edu.androidsec.notes.ui.products.ProductsScreen(onBack = { navController.popBackStack() })
+        }
         composable<NoteRoute> { entry ->
             val route = entry.toRoute<NoteRoute>()
             NoteScreen(
                 noteId = route.id,
+                newSecret = route.newSecret,
                 onBack = { navController.popBackStack() },
             )
         }

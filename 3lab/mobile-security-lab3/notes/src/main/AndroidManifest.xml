@@ -15,9 +15,12 @@
         android:description="@string/permission_read_notes_description"
         android:protectionLevel="signature" />
 
+    <!-- ЛР4: запрет Auto Backup сохранён; дополнительно исключены БД, шаблон и фото. -->
     <application
         android:name=".NotesApp"
         android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
