@@ -1,0 +1,6 @@
+# Локальные настройки IDE, кэш Gradle и результаты сборки.
+.gradle/
+.idea/
+**/build/
+local.properties
+*.iml

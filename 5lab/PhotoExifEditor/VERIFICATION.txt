@@ -1,0 +1,23 @@
+PhotoExifEditor 1.3 — результаты проверки
+
+РЕАЛЬНО ВЫПОЛНЕНО:
+- Проверка предыдущего архива и рефакторинг 3 -> 13 основных Kotlin-файлов.
+- Статическая сверка обязательных вызовов и разрешений, XML парсится.
+- JPEG-образцы декодированы Pillow; наличие/отсутствие пяти тегов проверено.
+- Kotlin CLI: выполнены тела 10 JVM-тестов с kotlin.test assertions (временная замена импорта org.junit.Assert и аннотаций; в проекте сохранён JUnit 4).
+PASS ImageUriRulesTest.acceptsImageOnRealStorageVolumes
+PASS ImageUriRulesTest.rejectsForeignProvidersAndNonImageCollections
+PASS ImageUriRulesTest.rejectsMalformedIdsAndPathTraversal
+PASS ExifValidatorTest.validDateAndSignedCoordinates
+PASS ExifValidatorTest.blanksRemoveTags
+PASS ExifValidatorTest.invalidInputs
+PASS ExifValidatorTest.boundaryCoordinates
+PASS ExifValidatorTest.draftRoundTripAndTrimming
+PASS ExifValidatorTest.savedTagsMustMatchAllFiveFields
+PASS ExifValidatorTest.limitsTextLength
+
+НЕ ВЫПОЛНЕНО В ЭТОЙ СРЕДЕ:
+- Сборка APK через Gradle и JUnit runner (нет Android SDK/Gradle).
+- MediaRepositoryTest и EditorFlowTest на Android; системный диалог разрешения чужого файла.
+- Gradle Wrapper JAR не получен: DNS/загрузка недоступны; предусмотрена загрузка скриптом с SHA-256.
+- Проверка соответствия по исходникам не гарантирует сборку и оценку 10/10.

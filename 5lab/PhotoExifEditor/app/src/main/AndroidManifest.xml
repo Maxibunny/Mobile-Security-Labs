@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Android 11–12: чтение общего хранилища. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Android 13+: доступ только к изображениям. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 14+: поддержка доступа к выбранным фото. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <!-- Чтение исходных GPS-тегов фото, не текущей геопозиции. -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <!-- Отключаем резервное копирование. Разрешение INTERNET приложению не требуется. -->
+    <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="EXIF Редактор" android:theme="@style/AppTheme" android:supportsRtl="true">
+        <!-- Одна Activity управляет всеми экранами; поворот не прерывает сохранение. -->
+        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
